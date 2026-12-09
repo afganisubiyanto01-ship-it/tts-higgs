@@ -12,25 +12,27 @@ jobs:
       - name: Siapkan audio
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          curl -L -o vox.wav "https://github.com/afganisubiyanto01-ship-it/tts-higgs/raw/master/vox.wav" || true
-          ls -lh
-      - name: ClearVoice SR
+          ls -lh vox.wav
+      - name: LavaSR v2 CPU
         run: |
-          pip install -q --no-cache-dir clearvoice torch --index-url https://download.pytorch.org/whl/cpu || pip install -q --no-cache-dir clearvoice
-          ffmpeg -y -v error -i vox.wav -af "lowpass=f=11000" -ar 48000 vox-lp.wav
+          pip install -q --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -q --no-cache-dir git+https://github.com/ysharma3501/LavaSR.git soundfile
           python3 - <<'PY'
-          from clearvoice import ClearVoice
-          cv = ClearVoice(task='speech_super_resolution', model_names=['MossFormer2_SR_48K'])
-          out = cv(input_path='vox-lp.wav', online_write=False)
-          cv.write(out, output_path='vox-sr.wav')
+          import soundfile as sf
+          from LavaSR.model import LavaEnhance2
+          model = LavaEnhance2(model_path="YatharthS/LavaSR", device="cpu")
+          audio, sr = sf.read("vox.wav")
+          enhanced = model.enhance(audio, input_sr=sr, denoise=True, batch=True)
+          sf.write("vox-lavasr.wav", enhanced, 48000, subtype="PCM_16")
+          print("ok", sr)
           PY
           ls -lh *.wav
-      - name: DSP studio
+      - name: Broadcast mastering
         run: |
-          ffmpeg -y -v error -i vox-sr.wav -af "highpass=f=75,equalizer=f=170:t=o:w=1:g=2.5,equalizer=f=4000:t=o:w=1:g=-1.5,deesser=i=0.5:m=0.5:f=0.5,acompressor=threshold=-19dB:ratio=2.5:attack=9:release=150:makeup=2,loudnorm=I=-16:TP=-1.5:LRA=8" -ar 48000 vox-studio.wav
+          ffmpeg -y -v error -i vox-lavasr.wav -af "highpass=f=75,equalizer=f=155:t=q:w=1.2:g=2.5,equalizer=f=3400:t=q:w=1.6:g=-2,equalizer=f=7000:t=q:w=2:g=-2.5,acompressor=threshold=-18dB:ratio=2.2:attack=15:release=120:makeup=1.5,loudnorm=I=-16:TP=-1.5:LRA=11" -ar 48000 vox-lavasr-studio.wav
           ls -lh *.wav
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vox-enhance
+          name: vox-lavasr
           path: "*.wav"
