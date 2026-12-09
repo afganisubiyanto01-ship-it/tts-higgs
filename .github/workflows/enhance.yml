@@ -1,0 +1,36 @@
+name: enhance-vox
+on: workflow_dispatch
+jobs:
+  enhance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Siapkan audio
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          curl -L -o vox.wav "https://github.com/afganisubiyanto01-ship-it/tts-higgs/raw/master/vox.wav" || true
+          ls -lh
+      - name: ClearVoice SR
+        run: |
+          pip install -q --no-cache-dir clearvoice torch --index-url https://download.pytorch.org/whl/cpu || pip install -q --no-cache-dir clearvoice
+          ffmpeg -y -v error -i vox.wav -af "lowpass=f=11000" -ar 48000 vox-lp.wav
+          python3 - <<'PY'
+          from clearvoice import ClearVoice
+          cv = ClearVoice(task='speech_super_resolution', model_names=['MossFormer2_SR_48K'])
+          out = cv(input_path='vox-lp.wav', online_write=False)
+          cv.write(out, output_path='vox-sr.wav')
+          PY
+          ls -lh *.wav
+      - name: DSP studio
+        run: |
+          ffmpeg -y -v error -i vox-sr.wav -af "highpass=f=75,equalizer=f=170:t=o:w=1:g=2.5,equalizer=f=4000:t=o:w=1:g=-1.5,deesser=i=0.5:m=0.5:f=0.5,acompressor=threshold=-19dB:ratio=2.5:attack=9:release=150:makeup=2,loudnorm=I=-16:TP=-1.5:LRA=8" -ar 48000 vox-studio.wav
+          ls -lh *.wav
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: vox-enhance
+          path: "*.wav"
