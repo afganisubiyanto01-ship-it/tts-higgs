@@ -22,7 +22,7 @@ jobs:
           from LavaSR.model import LavaEnhance2
           model = LavaEnhance2(model_path="YatharthS/LavaSR", device="cpu")
           audio, sr = sf.read("vox.wav")
-          enhanced = model.enhance(audio, input_sr=sr, denoise=True, batch=True)
+          import inspect; print(inspect.signature(model.enhance)); enhanced = model.enhance(audio, sr, denoise=True, batch=True)
           sf.write("vox-lavasr.wav", enhanced, 48000, subtype="PCM_16")
           print("ok", sr)
           PY
