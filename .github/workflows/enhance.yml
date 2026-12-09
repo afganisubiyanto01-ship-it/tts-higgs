@@ -1,38 +1,33 @@
 name: enhance-vox
 on: workflow_dispatch
 jobs:
-  enhance:
+  resemble:
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Siapkan audio
+      - name: Resemble Enhance CPU
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
-          ls -lh vox.wav
-      - name: LavaSR v2 CPU
-        run: |
           pip install -q --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-          pip install -q --no-cache-dir git+https://github.com/ysharma3501/LavaSR.git soundfile
+          pip install -q --no-cache-dir resemble-enhance soundfile
           python3 - <<'PY'
-          import soundfile as sf, torch, torchaudio
-          from LavaSR.model import LavaEnhance2
-          model = LavaEnhance2(model_path="YatharthS/LavaSR", device="cpu")
-          a, sr = sf.read("vox.wav"); audio = torch.tensor(a, dtype=torch.float32).unsqueeze(0); audio = torchaudio.functional.resample(audio, sr, 16000)
-          import inspect; print(inspect.signature(model.enhance)); enhanced = model.enhance(audio, denoise=True, batch=True)
-          sf.write("vox-lavasr.wav", enhanced.squeeze().detach().numpy(), 48000, subtype="PCM_16")
-          print("ok", sr)
+          import soundfile as sf, torch
+          from resemble_enhance.enhancer.inference import denoise, enhance
+          a, sr = sf.read("vox.wav")
+          dwav = torch.tensor(a, dtype=torch.float32)
+          denoised, new_sr = denoise(dwav, sr, "cpu")
+          enhanced, out_sr = enhance(denoised, new_sr, "cpu", nfe=32, solver="midpoint", lambd=0.9, tau=0.5)
+          sf.write("vox-resemble.wav", enhanced.numpy(), out_sr, subtype="PCM_16")
+          print("ok", out_sr)
           PY
-          ls -lh *.wav
-      - name: Broadcast mastering
-        run: |
-          ffmpeg -y -v error -i vox-lavasr.wav -af "highpass=f=75,equalizer=f=155:t=q:w=1.2:g=2.5,equalizer=f=3400:t=q:w=1.6:g=-2,equalizer=f=7000:t=q:w=2:g=-2.5,acompressor=threshold=-18dB:ratio=2.2:attack=15:release=120:makeup=1.5,loudnorm=I=-16:TP=-1.5:LRA=11" -ar 48000 vox-lavasr-studio.wav
+          ffmpeg -y -v error -i vox-resemble.wav -af "highpass=f=70,acompressor=threshold=-18dB:ratio=2:attack=15:release=120:makeup=1.5,loudnorm=I=-16:TP=-1.5:LRA=11" -ar 48000 vox-resemble-studio.wav
           ls -lh *.wav
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: vox-lavasr
+          name: vox-resemble
           path: "*.wav"
