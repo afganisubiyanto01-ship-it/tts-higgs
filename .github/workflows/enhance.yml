@@ -18,12 +18,12 @@ jobs:
           pip install -q --no-cache-dir torch torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install -q --no-cache-dir git+https://github.com/ysharma3501/LavaSR.git soundfile
           python3 - <<'PY'
-          import soundfile as sf
+          import soundfile as sf, torch, torchaudio
           from LavaSR.model import LavaEnhance2
           model = LavaEnhance2(model_path="YatharthS/LavaSR", device="cpu")
-          audio, sr = sf.read("vox.wav")
-          import inspect; print(inspect.signature(model.enhance)); enhanced = model.enhance(audio, sr, denoise=True, batch=True)
-          sf.write("vox-lavasr.wav", enhanced, 48000, subtype="PCM_16")
+          audio, sr = torchaudio.load("vox.wav"); audio = torchaudio.functional.resample(audio, sr, 16000)
+          import inspect; print(inspect.signature(model.enhance)); enhanced = model.enhance(audio, denoise=True, batch=True)
+          torchaudio.save("vox-lavasr.wav", enhanced if enhanced.dim()==2 else enhanced.unsqueeze(0), 48000)
           print("ok", sr)
           PY
           ls -lh *.wav
