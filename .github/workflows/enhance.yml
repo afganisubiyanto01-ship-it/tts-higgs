@@ -21,9 +21,9 @@ jobs:
           import soundfile as sf, torch, torchaudio
           from LavaSR.model import LavaEnhance2
           model = LavaEnhance2(model_path="YatharthS/LavaSR", device="cpu")
-          audio, sr = torchaudio.load("vox.wav"); audio = torchaudio.functional.resample(audio, sr, 16000)
+          a, sr = sf.read("vox.wav"); audio = torch.tensor(a, dtype=torch.float32).unsqueeze(0); audio = torchaudio.functional.resample(audio, sr, 16000)
           import inspect; print(inspect.signature(model.enhance)); enhanced = model.enhance(audio, denoise=True, batch=True)
-          torchaudio.save("vox-lavasr.wav", enhanced if enhanced.dim()==2 else enhanced.unsqueeze(0), 48000)
+          sf.write("vox-lavasr.wav", enhanced.squeeze().detach().numpy(), 48000, subtype="PCM_16")
           print("ok", sr)
           PY
           ls -lh *.wav
